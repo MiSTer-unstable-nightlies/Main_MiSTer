@@ -5653,9 +5653,11 @@ int input_test(int getchar)
 	{
 		int timeout = 0;
 		if (is_menu() && video_fb_state()) timeout = 25;
+		const unsigned long loop_end = timeout ? GetTimer(timeout) : 0;
 
 		while (1)
 		{
+			if (loop_end && CheckTimer(loop_end)) break;
 			if (!getchar) wiimote_input_poll(input_cb);
 			if (cfg.rumble && !is_menu())
 			{
@@ -6812,7 +6814,21 @@ void get_button_name_for_code(uint16_t btn_code, int devnum, char *bname, size_t
   {
     bool is_max = btn_code & 0x1;
     uint16_t axis_idx = (btn_code - KEY_EMU) >> 1;
-    if (axis_idx >= ABS_HAT0X && axis_idx <= ABS_HAT3Y)
+    int aidx = -1;
+    for (unsigned int j = 0; j < sizeof(abs_map)/sizeof(uint16_t); j++)
+    {
+      if (abs_map[j] == axis_idx)
+      {
+        aidx = j;
+        break;
+      }
+    }
+    if (aidx >= 0)
+    {
+      //Mister 'fake' analog digital inputs.
+      snprintf(bname, bname_sz, is_max ? "+a%d" : "-a%d", aidx);
+    }
+    else if (axis_idx >= ABS_HAT0X && axis_idx <= ABS_HAT3Y)
     {
       uint8_t hat_num = (axis_idx - ABS_HAT0X)/2;
       bool axis_is_y = (axis_idx - ABS_HAT0X)%2;
@@ -6823,16 +6839,6 @@ void get_button_name_for_code(uint16_t btn_code, int devnum, char *bname, size_t
 
       if (hat_sub)
         snprintf(bname,bname_sz, "h%d.%d", hat_num, hat_sub);
-    } else {
-      //Mister 'fake' analog digital inputs.
-      for(unsigned int j=0; j < sizeof(abs_map)/sizeof(uint16_t); j++)
-      {
-        if (abs_map[j] == axis_idx)
-        {
-          snprintf(bname, bname_sz, is_max ? "+a%d" : "-a%d", j);
-          break;
-        }
-      }
     }
   } else {
     for(unsigned int j=0; j < sizeof(btn_map)/sizeof(uint16_t); j++)
